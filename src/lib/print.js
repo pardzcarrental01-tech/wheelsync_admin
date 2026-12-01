@@ -1,4 +1,5 @@
 import { buildAgreement, emphasis } from './agreementContent'
+import { DAMAGE_CODES, damageById, vehicleCheckSvg, zoneById, zoneNumbers } from './vehicleDiagram'
 
 function escapeHtml(value) {
   return String(value ?? 'Not provided').replace(/[&<>"']/g, (character) => ({
