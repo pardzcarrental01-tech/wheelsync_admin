@@ -103,13 +103,10 @@ function writePrintDocument(printWindow, title, content, autoPrint = true) {
       .doc figcaption { font-size: 10px; font-weight: 700; margin-bottom: 1.5mm; }
       .doc img, .doc iframe { flex: 1; min-height: 0; width: 100%; height: 100%; object-fit: contain; border: 0; }
       .inspection { page-break-before: always; break-before: page; }
-      .photos-page { page-break-before: always; break-before: page; }
-      .photo-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 4mm; }
-      .photo-grid figure { margin: 0; break-inside: avoid; }
-      .photo-grid img { width: 100%; height: 80mm; object-fit: cover; border-radius: 2mm; }
-      .photo-grid figcaption { font-size: 10px; color: #555; margin-top: 1mm; }
       .load-error { border: 1px dashed #b91c1c; color: #b91c1c; padding: 12px; font-size: 11px; }
       .vcl-head { text-align: center; border: 0; padding: 0; margin: 5mm 0 2mm; font-size: 11pt; }
+      .vcl-tools td { border: 0; border-bottom: 1px solid #ccc; padding: 1.4mm 2mm; font-size: 10pt; }
+      .vcl-tools td.box { width: 36mm; white-space: nowrap; font-family: "Courier New", monospace; }
       .vcl-grid { display: grid; grid-template-columns: 80mm 1fr; gap: 4mm; align-items: start; margin-bottom: 4mm; }
       .vcl-car svg { width: 80mm; height: auto; display: block; }
       .vcl-note { font-size: 9px; margin-top: 2mm; }
@@ -118,6 +115,14 @@ function writePrintDocument(printWindow, title, content, autoPrint = true) {
       .vcl-legend td, .vcl-damage td { background: none; }
       .vcl-legend .code-cell, .vcl-damage .code-cell { width: 12mm; text-align: center; font-weight: 700; }
       .vcl-damage .num-cell { width: 10mm; text-align: center; font-weight: 700; }
+      .photo-strip { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 3mm; }
+      .photo-strip figure { margin: 0; break-inside: avoid; }
+      .photo-strip img { width: 100%; height: 42mm; object-fit: cover; border-radius: 2mm; border: 1px solid #ddd; }
+      .photo-strip figcaption { font-size: 9px; color: #555; margin-top: 1mm; }
+      .sig-row { display: grid; grid-template-columns: 1fr 1fr; gap: 16mm; margin-top: 10mm; }
+      .sig-line { border-bottom: 1px solid #111; height: 12mm; }
+      .sig b { display: block; text-align: center; margin-top: 1mm; font-size: 10px; }
+      .sig p { text-align: center; margin: 2px 0 0; font-size: 10px; }
       @media screen { body { max-width: 800px; margin: 32px auto; padding: 24px; } }
     </style></head><body>${content}
     <script>
@@ -192,18 +197,36 @@ export function printRentalPack(pack, printWindow, mode = 'print', { checklistOn
     `<tr>${legendCell(DAMAGE_CODES[row * 2])}${legendCell(DAMAGE_CODES[row * 2 + 1])}</tr>`
   )).join('')
 
-  const inspections = (pack.inspections || []).map((inspection, _index, all) => {
-    const isPre = inspection.type === 'pre_rental'
-    const title = isPre ? 'Pre-rental' : 'Post-rental'
-    const tools = Object.entries(inspection.tools || {})
-    const checklist = tools.length
-      ? tools.map(([id, status]) => `<tr><td>${escapeHtml(TOOL_LABELS[id] || id)}</td><td>${TOOL_STATUS_LABELS[status] || 'Not checked'}</td></tr>`).join('')
-      : Object.entries(inspection.checklist || {}).map(([label, checked]) => {
+  // Tools as on the paper: [X] when present, empty box plus the status when missing or damaged.
+  const toolIds = Object.keys(TOOL_LABELS)
+  const toolCell = (id, tools) => {
+    const status = tools[id]
+    const box = status === 'present' ? '[X]' : '[&nbsp;&nbsp;]'
+    const note = status && status !== 'present' ? ` ${TOOL_STATUS_LABELS[status]}` : (status ? '' : ' Not checked')
+    return `<td>${escapeHtml(TOOL_LABELS[id])}</td><td class="box">${box}${note}</td>`
+  }
+  const toolTable = (inspection) => {
+    const tools = inspection.tools || {}
+    if (!Object.keys(tools).length) {
+      const rows = Object.entries(inspection.checklist || {}).map(([label, checked]) => {
         const status = label.startsWith('Damage:')
           ? (checked ? 'Damage recorded' : 'No damage marked')
           : (checked ? 'Confirmed' : 'Not checked')
-        return `<tr><td>${escapeHtml(label)}</td><td>${status}</td></tr>`
+        return `<tr><td>${escapeHtml(label)}</td><td class="box">${status}</td></tr>`
       }).join('')
+      return `<table class="vcl-tools">${rows || '<tr><td>No checklist items recorded</td></tr>'}</table>`
+    }
+    const half = Math.ceil(toolIds.length / 2)
+    const rows = Array.from({ length: half }, (_, row) => {
+      const right = toolIds[row + half]
+      return `<tr>${toolCell(toolIds[row], tools)}${right ? toolCell(right, tools) : '<td></td><td></td>'}</tr>`
+    }).join('')
+    return `<table class="vcl-tools">${rows}</table>`
+  }
+
+  const inspections = (pack.inspections || []).map((inspection, _index, all) => {
+    const isPre = inspection.type === 'pre_rental'
+    const title = isPre ? 'Pre-rental' : 'Post-rental'
 
     // Post-rental sheet also shows the pre-rental damage (dashed rings) so the two can be compared.
     const marks = inspection.damage_marks || []
@@ -219,18 +242,22 @@ export function printRentalPack(pack, printWindow, mode = 'print', { checklistOn
           + `<td>${escapeHtml(damage?.label || mark.label || mark.code)}</td></tr>`
       }).join('')
 
-    const signed = (name, isSigned) => `${escapeHtml(name)} - ${isSigned ? 'Signed' : 'Not signed'}`
     const photoUrls = inspection.photo_urls || []
     const photos = photoUrls.length
-      ? `<section class="photos-page"><h2>${title} damage photos</h2><div class="photo-grid">${
+      ? `<h2 class="vcl-head">${title} Damage Photos</h2><div class="photo-strip">${
         photoUrls.map((url, index) => `<figure><img src="${escapeHtml(url)}" alt="Damage photo ${index + 1}"><figcaption>Photo ${index + 1}</figcaption></figure>`).join('')
-      }</div></section>`
+      }</div>`
       : ''
+
+    const signBlock = (role, name, isSigned) => `<div class="sig">
+        <div class="sig-line"></div><b>${role}</b>
+        <p>${escapeHtml(name)} - ${isSigned ? 'Signed' : 'Not signed'}</p>
+      </div>`
 
     return `<section class="inspection"><h1>${title} inspection checklist</h1>
       <p class="muted">Recorded ${escapeHtml(inspection.created_at)}</p>
       <h2 class="vcl-head">Tools and Accessories Checklist</h2>
-      <table>${checklist || '<tr><td>No checklist items recorded</td></tr>'}</table>
+      ${toolTable(inspection)}
       <h2 class="vcl-head">Vehicle Check List</h2>
       <div class="vcl-grid">
         <div class="vcl-car">${vehicleCheckSvg(marks, preMarks)}${isPre ? '' : '<p class="muted vcl-note">Dashed rings: damage already marked at pre-rental.</p>'}</div>
@@ -239,8 +266,12 @@ export function printRentalPack(pack, printWindow, mode = 'print', { checklistOn
       <table class="vcl-damage"><tr><th>No.</th><th>Part</th><th>Code</th><th>Damage</th></tr>${damageRows || '<tr><td colspan="4">No damage marked</td></tr>'}</table>
       <table><tr><th>Odometer</th><td>${escapeHtml(inspection.odometer_reading)} km</td></tr><tr><th>Fuel</th><td>${escapeHtml(inspection.fuel_level)}</td></tr>
       <tr><th>Damage notes</th><td>${escapeHtml(inspection.damage_notes)}</td></tr><tr><th>Damage fee</th><td>PHP ${Number(inspection.damage_fee || 0).toLocaleString()}</td></tr></table>
-      <h2>Sign-off</h2><table><tr><th>Renter</th><td>${signed(inspection.renter_name, inspection.renter_signed)}</td></tr>
-      <tr><th>Staff</th><td>${signed(inspection.staff_name, inspection.staff_signed)}</td></tr></table></section>${checklistOnly ? '' : photos}`
+      ${photos}
+      <div class="sig-row">
+        ${signBlock('(RENTER / LESSEE)', inspection.renter_name, inspection.renter_signed)}
+        ${signBlock('(OWNER / RENT A CAR REPRESENTATIVE)', inspection.staff_name, inspection.staff_signed)}
+      </div>
+    </section>`
   }).join('')
 
   const body = checklistOnly ? inspections : `${agreement}${documents}${inspections}`
