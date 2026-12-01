@@ -109,6 +109,15 @@ function writePrintDocument(printWindow, title, content, autoPrint = true) {
       .photo-grid img { width: 100%; height: 80mm; object-fit: cover; border-radius: 2mm; }
       .photo-grid figcaption { font-size: 10px; color: #555; margin-top: 1mm; }
       .load-error { border: 1px dashed #b91c1c; color: #b91c1c; padding: 12px; font-size: 11px; }
+      .vcl-head { text-align: center; border: 0; padding: 0; margin: 5mm 0 2mm; font-size: 11pt; }
+      .vcl-grid { display: grid; grid-template-columns: 80mm 1fr; gap: 4mm; align-items: start; margin-bottom: 4mm; }
+      .vcl-car svg { width: 80mm; height: auto; display: block; }
+      .vcl-note { font-size: 9px; margin-top: 2mm; }
+      .vcl-legend { font-size: 9pt; margin: 0; }
+      .vcl-legend th, .vcl-legend td, .vcl-damage th, .vcl-damage td { width: auto; padding: 1.2mm 2mm; }
+      .vcl-legend td, .vcl-damage td { background: none; }
+      .vcl-legend .code-cell, .vcl-damage .code-cell { width: 12mm; text-align: center; font-weight: 700; }
+      .vcl-damage .num-cell { width: 10mm; text-align: center; font-weight: 700; }
       @media screen { body { max-width: 800px; margin: 32px auto; padding: 24px; } }
     </style></head><body>${content}
     <script>
@@ -174,7 +183,18 @@ export function printRentalPack(pack, printWindow, mode = 'print', { checklistOn
     <div class="signers witness"><div class="ctc"><b>1.)</b><span class="bl"></span></div><div class="ctc"><b>2.)</b><span class="bl"></span></div></div>
   </article>`
   const documents = documentSheets(DOCUMENT_ORDER.map(([label, , packKey]) => [label, pack.documents?.[packKey]]), '', true)
-  const inspections = (pack.inspections || []).map((inspection) => {
+
+  // Legend in two columns: the same codes as the paper form and the staff app.
+  const legendCell = (damage) => (damage
+    ? `<td class="code-cell">${escapeHtml(damage.code)}</td><td>${escapeHtml(damage.label)}</td>`
+    : '<td></td><td></td>')
+  const damageLegend = Array.from({ length: Math.ceil(DAMAGE_CODES.length / 2) }, (_, row) => (
+    `<tr>${legendCell(DAMAGE_CODES[row * 2])}${legendCell(DAMAGE_CODES[row * 2 + 1])}</tr>`
+  )).join('')
+
+  const inspections = (pack.inspections || []).map((inspection, _index, all) => {
+    const isPre = inspection.type === 'pre_rental'
+    const title = isPre ? 'Pre-rental' : 'Post-rental'
     const tools = Object.entries(inspection.tools || {})
     const checklist = tools.length
       ? tools.map(([id, status]) => `<tr><td>${escapeHtml(TOOL_LABELS[id] || id)}</td><td>${TOOL_STATUS_LABELS[status] || 'Not checked'}</td></tr>`).join('')
@@ -184,23 +204,45 @@ export function printRentalPack(pack, printWindow, mode = 'print', { checklistOn
           : (checked ? 'Confirmed' : 'Not checked')
         return `<tr><td>${escapeHtml(label)}</td><td>${status}</td></tr>`
       }).join('')
-    const marks = (inspection.damage_marks || [])
-      .map((mark) => `<tr><td>${escapeHtml(mark.zone_label || mark.zone)}</td><td>${escapeHtml(mark.label || mark.code)}</td></tr>`).join('')
+
+    // Post-rental sheet also shows the pre-rental damage (dashed rings) so the two can be compared.
+    const marks = inspection.damage_marks || []
+    const preMarks = isPre ? [] : (all.find((item) => item.type === 'pre_rental')?.damage_marks || [])
+    const numbers = zoneNumbers(marks, preMarks)
+    const damageRows = [...marks]
+      .sort((a, b) => numbers[a.zone] - numbers[b.zone])
+      .map((mark) => {
+        const damage = damageById[mark.code]
+        return `<tr><td class="num-cell">${numbers[mark.zone]}</td>`
+          + `<td>${escapeHtml(zoneById[mark.zone]?.label || mark.zone_label || mark.zone)}</td>`
+          + `<td class="code-cell">${escapeHtml(damage?.code || mark.code)}</td>`
+          + `<td>${escapeHtml(damage?.label || mark.label || mark.code)}</td></tr>`
+      }).join('')
+
     const signed = (name, isSigned) => `${escapeHtml(name)} - ${isSigned ? 'Signed' : 'Not signed'}`
     const photoUrls = inspection.photo_urls || []
     const photos = photoUrls.length
-      ? `<section class="photos-page"><h2>${inspection.type === 'pre_rental' ? 'Pre-rental' : 'Post-rental'} damage photos</h2><div class="photo-grid">${
+      ? `<section class="photos-page"><h2>${title} damage photos</h2><div class="photo-grid">${
         photoUrls.map((url, index) => `<figure><img src="${escapeHtml(url)}" alt="Damage photo ${index + 1}"><figcaption>Photo ${index + 1}</figcaption></figure>`).join('')
       }</div></section>`
       : ''
-    return `<section class="inspection"><h1>${inspection.type === 'pre_rental' ? 'Pre-rental' : 'Post-rental'} inspection checklist</h1>
-      <p class="muted">Recorded ${escapeHtml(inspection.created_at)}</p><table>${checklist || '<tr><td>No checklist items recorded</td></tr>'}</table>
+
+    return `<section class="inspection"><h1>${title} inspection checklist</h1>
+      <p class="muted">Recorded ${escapeHtml(inspection.created_at)}</p>
+      <h2 class="vcl-head">Tools and Accessories Checklist</h2>
+      <table>${checklist || '<tr><td>No checklist items recorded</td></tr>'}</table>
+      <h2 class="vcl-head">Vehicle Check List</h2>
+      <div class="vcl-grid">
+        <div class="vcl-car">${vehicleCheckSvg(marks, preMarks)}${isPre ? '' : '<p class="muted vcl-note">Dashed rings: damage already marked at pre-rental.</p>'}</div>
+        <table class="vcl-legend"><tr><th colspan="2">Damage codes</th><th colspan="2">Damage codes</th></tr>${damageLegend}</table>
+      </div>
+      <table class="vcl-damage"><tr><th>No.</th><th>Part</th><th>Code</th><th>Damage</th></tr>${damageRows || '<tr><td colspan="4">No damage marked</td></tr>'}</table>
       <table><tr><th>Odometer</th><td>${escapeHtml(inspection.odometer_reading)} km</td></tr><tr><th>Fuel</th><td>${escapeHtml(inspection.fuel_level)}</td></tr>
       <tr><th>Damage notes</th><td>${escapeHtml(inspection.damage_notes)}</td></tr><tr><th>Damage fee</th><td>PHP ${Number(inspection.damage_fee || 0).toLocaleString()}</td></tr></table>
-      <h2>Vehicle damage</h2><table><tr><th>Location</th><th>Damage</th></tr>${marks || '<tr><td colspan="2">No damage marked</td></tr>'}</table>
       <h2>Sign-off</h2><table><tr><th>Renter</th><td>${signed(inspection.renter_name, inspection.renter_signed)}</td></tr>
       <tr><th>Staff</th><td>${signed(inspection.staff_name, inspection.staff_signed)}</td></tr></table></section>${checklistOnly ? '' : photos}`
   }).join('')
+
   const body = checklistOnly ? inspections : `${agreement}${documents}${inspections}`
   openPrintWindow(`${checklistOnly ? 'Inspection checklists' : 'Rental pack'} - ${customer.full_name}`, body, printWindow, mode === 'print')
 }
