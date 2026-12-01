@@ -109,7 +109,6 @@ function writePrintDocument(printWindow, title, content, autoPrint = true) {
       .vcl-tools td.box { width: 36mm; white-space: nowrap; font-family: "Courier New", monospace; }
       .vcl-grid { display: grid; grid-template-columns: 80mm 1fr; gap: 4mm; align-items: start; margin-bottom: 4mm; }
       .vcl-car svg { width: 80mm; height: auto; display: block; }
-      .vcl-note { font-size: 9px; margin-top: 2mm; }
       .vcl-legend { font-size: 9pt; margin: 0; }
       .vcl-legend th, .vcl-legend td, .vcl-damage th, .vcl-damage td { width: auto; padding: 1.2mm 2mm; }
       .vcl-legend td, .vcl-damage td { background: none; }
@@ -224,14 +223,13 @@ export function printRentalPack(pack, printWindow, mode = 'print', { checklistOn
     return `<table class="vcl-tools">${rows}</table>`
   }
 
-  const inspections = (pack.inspections || []).map((inspection, _index, all) => {
+  const inspections = (pack.inspections || []).map((inspection) => {
     const isPre = inspection.type === 'pre_rental'
     const title = isPre ? 'Pre-rental' : 'Post-rental'
 
-    // Post-rental sheet also shows the pre-rental damage (dashed rings) so the two can be compared.
+    // Only the damage marked on this inspection is drawn and numbered.
     const marks = inspection.damage_marks || []
-    const preMarks = isPre ? [] : (all.find((item) => item.type === 'pre_rental')?.damage_marks || [])
-    const numbers = zoneNumbers(marks, preMarks)
+    const numbers = zoneNumbers(marks)
     const damageRows = [...marks]
       .sort((a, b) => numbers[a.zone] - numbers[b.zone])
       .map((mark) => {
@@ -260,7 +258,7 @@ export function printRentalPack(pack, printWindow, mode = 'print', { checklistOn
       ${toolTable(inspection)}
       <h2 class="vcl-head">Vehicle Check List</h2>
       <div class="vcl-grid">
-        <div class="vcl-car">${vehicleCheckSvg(marks, preMarks)}${isPre ? '' : '<p class="muted vcl-note">Dashed rings: damage already marked at pre-rental.</p>'}</div>
+        <div class="vcl-car">${vehicleCheckSvg(marks)}</div>
         <table class="vcl-legend"><tr><th colspan="2">Damage codes</th><th colspan="2">Damage codes</th></tr>${damageLegend}</table>
       </div>
       <table class="vcl-damage"><tr><th>No.</th><th>Part</th><th>Code</th><th>Damage</th></tr>${damageRows || '<tr><td colspan="4">No damage marked</td></tr>'}</table>
