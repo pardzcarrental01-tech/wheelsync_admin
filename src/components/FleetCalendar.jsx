@@ -124,7 +124,7 @@ export default function FleetCalendar() {
   const [selectedDay, setSelectedDay] = useState(() => iso(new Date()))
   const [data, setData] = useState({ vehicles: [], entries: [] })
   const [error, setError] = useState('')
-  const [detail, setDetail] = useState(null) // { vehicleId, day } of the clicked card
+  const [detail, setDetail] = useState(null) // { vehicle, entry, kind } of the clicked card
 
   const days = Array.from({ length: new Date(month.getFullYear(), month.getMonth() + 1, 0).getDate() }, (_, i) => new Date(month.getFullYear(), month.getMonth(), i + 1))
   const start = iso(days[0])
@@ -162,24 +162,15 @@ export default function FleetCalendar() {
       .sort((a, b) => a.start_at.localeCompare(b.start_at))
     const pending = here.find((entry) => entry.kind === 'pending')
     if (occupied.length === 0 && pending) return { kind: 'pending', entry: pending }
-
-    // Walk the day from midnight. A rental only moves the cursor once it has started,
-    // so a pickup part way through the day leaves the earlier hours free.
     let cursor = dayStart
     for (const entry of occupied) {
-      const entryStart = entry.start_at.slice(0, 16)
-      const entryEnd = entry.end_at.slice(0, 16)
-      if (entryStart <= cursor && entryEnd > cursor) cursor = entryEnd
+      const end = entry.end_at.slice(0, 16)
+      if (end > cursor) cursor = end
       if (cursor >= dayEnd) break
     }
     if (cursor < dayEnd) {
       const completed = occupied.find((entry) => entry.status === 'completed' && entry.released_at)
-      return {
-        kind: 'available',
-        entry: completed ?? occupied[occupied.length - 1],
-        availableFrom: cursor === dayStart ? null : cursor,
-        partial: occupied.length > 0, // a rental touches this day, so it still gets the red dot
-      }
+      return { kind: 'available', entry: completed ?? occupied[occupied.length - 1], availableFrom: cursor === dayStart ? null : cursor }
     }
     const rented = occupied[0]
     if (rented) return { kind: 'rented', entry: rented }
@@ -194,15 +185,15 @@ export default function FleetCalendar() {
     if (vehicleId !== 'all') {
       const car = cars.find((c) => c.vehicle.id === vehicleId)
       const kind = car?.kind ?? 'available'
-      return { kind, cars, free, rented: count('rented'), pending: count('pending'), dots: car?.partial ? ['rented', kind] : [kind] }
+      return { kind, cars, free, rented: count('rented'), pending: count('pending'), dots: car?.availableFrom ? ['rented', kind] : [kind] }
     }
     const kind = data.vehicles.length && free === 0
       ? count('rented') ? 'rented' : count('cleaning') ? 'cleaning' : 'maintenance'
       : count('pending') ? 'pending' : 'available'
     // One dot per kind of car that day, in this order: red rented, orange pending, green available, grey maintenance.
     // Maintenance is the car's status now, so its dot only shows from today on.
-    // A car that is rented on part of the day also gets the red dot, so a day with a rental on it never looks untouched.
-    const partlyRented = cars.some((c) => c.kind === 'available' && c.partial)
+    // A car that is rented until later that day also gets the red dot, so a day with a rental on it never looks untouched.
+    const partlyRented = cars.some((c) => c.kind === 'available' && c.availableFrom)
     const dots = ['rented', 'pending', 'available', 'cleaning', 'maintenance'].filter((k) => (count(k) > 0 || (k === 'rented' && partlyRented)) && (!['maintenance', 'cleaning'].includes(k) || key >= today))
     return { kind, cars, free, rented: count('rented'), pending: count('pending'), dots }
   }
