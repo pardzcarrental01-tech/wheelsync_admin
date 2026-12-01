@@ -197,11 +197,11 @@ export function printRentalPack(pack, printWindow, mode = 'print', { checklistOn
     `<tr>${legendCell(DAMAGE_CODES[row * 2])}${legendCell(DAMAGE_CODES[row * 2 + 1])}</tr>`
   )).join('')
 
-  // Tools as on the paper: [X] when present, empty box plus the status when missing or damaged.
+  // Tools as on the paper: check mark when present, X when missing or damaged, empty box when not checked.
   const toolIds = Object.keys(TOOL_LABELS)
   const toolCell = (id, tools) => {
     const status = tools[id]
-    const box = status === 'present' ? '[X]' : '[&nbsp;&nbsp;]'
+    const box = status === 'present' ? '[&#10003;]' : status ? '[X]' : '[&nbsp;&nbsp;]'
     const note = status && status !== 'present' ? ` ${TOOL_STATUS_LABELS[status]}` : (status ? '' : ' Not checked')
     return `<td>${escapeHtml(TOOL_LABELS[id])}</td><td class="box">${box}${note}</td>`
   }
