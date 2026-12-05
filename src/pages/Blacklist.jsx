@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { subscribe } from '../lib/realtime'
-import { Pencil, Plus, UserRoundCheck } from 'lucide-react'
+import { Pencil, Plus, Trash2, UserRoundCheck } from 'lucide-react'
 import { api } from '../lib/api'
 import Layout from '../components/Layout'
 import { PageHeader, FilterBar } from '../components/PageParts'
@@ -78,27 +78,28 @@ export default function Blacklist() {
   // Back to page 1 whenever the search or the reason filter changes.
   useEffect(() => { setPage(1) }, [search, reasonFilter])
 
-  // Unblock lifts the WheelSync account block. If the person also has a Pardz blacklist record, the admin is asked
-  // whether to remove that record too (OK = remove it, Cancel = keep it on the list).
-  async function removeFromBlacklist(customer, record = null) {
+  async function removeFromBlacklist(customer) {
     if (!window.confirm(`Unblock ${customer.full_name}? The account can sign in and book again.`)) return
     try {
       await api.patch(`/admin/customers/${customer.id}/blacklist`, { is_blacklisted: false })
     } catch (updateError) {
       console.error('Unable to update blacklist:', updateError.message)
     }
-    if (record && window.confirm(`Also remove ${record.full_name} from Pardz's blacklist records?\n\nOK = remove the record.\nCancel = keep it on the list.`)) {
-      try {
-        await api.delete(`/admin/blacklist-records/${record.id}`)
-      } catch (deleteError) {
-        console.error('Unable to remove blacklist record:', deleteError.message)
-      }
-    }
     load()
   }
 
   function openForm(record = null) {
     setEditing(record || {})
+  }
+
+  async function deleteRecord(record) {
+    if (!window.confirm(`Remove ${record.full_name} from the blacklist records?`)) return
+    try {
+      await api.delete(`/admin/blacklist-records/${record.id}`)
+    } catch (deleteError) {
+      console.error('Unable to remove blacklist record:', deleteError.message)
+    }
+    load()
   }
 
   const reasons = [...new Set([...REASONS, ...records.map((record) => record.reason)])]
@@ -258,8 +259,9 @@ export default function Blacklist() {
                         <button onClick={() => removeFromBlacklist(row.customer)} className="btn-ghost inline-flex items-center gap-1.5 px-3 py-1.5 text-xs"><UserRoundCheck size={13} /> Unblock</button>
                       ) : (
                         <>
-                          {row.customer && <button onClick={() => removeFromBlacklist(row.customer, row.record)} className="btn-ghost mr-2 inline-flex items-center gap-1.5 px-3 py-1.5 text-xs" title="Let this account sign in again"><UserRoundCheck size={13} /> Unblock</button>}
+                          {row.customer && <button onClick={() => removeFromBlacklist(row.customer)} className="btn-ghost mr-2 inline-flex items-center gap-1.5 px-3 py-1.5 text-xs" title="Let this account sign in again; the record stays on the list"><UserRoundCheck size={13} /> Unblock</button>}
                           <button onClick={() => openForm(row.record)} className="btn-ghost inline-flex items-center gap-1.5 px-3 py-1.5 text-xs"><Pencil size={13} /> Edit</button>
+                          <button onClick={() => deleteRecord(row.record)} className="btn-ghost ml-2 inline-flex items-center gap-1.5 px-3 py-1.5 text-xs" style={{ color: 'var(--danger)' }}><Trash2 size={13} /> Remove</button>
                         </>
                       )}
                     </td>
