@@ -36,7 +36,7 @@ export default function ReturnsDueCard({ className = 'mb-8', style }) {
   const [copied, setCopied] = useState('')
   const [dismissed, setDismissed] = useState(readDismissed)
   const [elapsedMinutes, setElapsedMinutes] = useState(0)
-  const lastStage = useRef({})
+  const lastStage = useRef(new Set())
 
   const load = useCallback(async () => {
     try {
@@ -58,18 +58,23 @@ export default function ReturnsDueCard({ className = 'mb-8', style }) {
     }
   }, [load])
 
-  // Alert the admin when a rental moves into the 2-hour or 30-minute window while the dashboard is open.
-  // This runs on the card's own clock, so it does not depend on the reminder job.
+  // Ring every time a card appears: when the dashboard opens with a rental already due, and again each
+  // time a rental reaches its 2-hour or 30-minute window (or comes back after OK). Cards that were already
+  // showing do not ring again. This runs on the card's own clock, so it does not depend on the reminder job.
   useEffect(() => {
-    const stages = {}
+    let ring = false
+    const showing = new Set()
     rows.forEach((row) => {
       const stage = stageOf(row.minutes_left - elapsedMinutes)
-      stages[row.booking_id] = stage
-      const previous = lastStage.current[row.booking_id]
-      if (previous && previous !== stage && stage !== 'day' && soundEnabled()) playChime()
+      if (stage === 'day') return
+      const key = `${row.booking_id}:${row.due_at}:${stage}`
+      if (dismissed[`${row.booking_id}:${stage}`]) return
+      showing.add(key)
+      if (!lastStage.current.has(key)) ring = true
     })
-    lastStage.current = stages
-  }, [rows, elapsedMinutes])
+    lastStage.current = showing
+    if (ring && soundEnabled()) playChime()
+  }, [rows, elapsedMinutes, dismissed])
 
   function isHidden(row) {
     return Boolean(dismissed[`${row.booking_id}:${stageOf(row.minutes_left)}`])
