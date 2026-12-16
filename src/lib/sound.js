@@ -13,6 +13,20 @@ export function setSoundEnabled(enabled) {
 }
 
 let context = null
+let waitingForClick = false
+
+// The browser blocked the sound because the page has not been used yet: play it on the first click or key press.
+function playAfterClick() {
+  if (waitingForClick) return
+  waitingForClick = true
+  const events = ['pointerdown', 'keydown', 'touchstart']
+  const go = () => {
+    events.forEach((name) => window.removeEventListener(name, go))
+    waitingForClick = false
+    if (soundEnabled()) playChime()
+  }
+  events.forEach((name) => window.addEventListener(name, go))
+}
 
 // Soft harp arpeggio (about 2 seconds): G4 – D5 – G5, low and mellow so it is easy on the ears.
 // Each note starts gently and is filtered to take away harsh highs; a quiet echo adds warmth.
@@ -51,8 +65,8 @@ export function playChime() {
     fileSound.currentTime = 0
     fileSound.volume = 0.8
     fileSound.play().catch((error) => {
-      // NotAllowedError = the page hasn't been clicked yet (browsers block sound until then): stay silent.
-      if (error?.name === 'NotAllowedError') return
+      // NotAllowedError = the page hasn't been clicked yet (browsers block sound until then): play on the first click.
+      if (error?.name === 'NotAllowedError') return playAfterClick()
       fileWorks = false
       playArpeggio()
     })
@@ -62,6 +76,8 @@ export function playChime() {
 }
 
 function playArpeggio() {
+  // Without the sound file, check here too whether the browser still waits for a first click.
+  if (navigator.userActivation && !navigator.userActivation.hasBeenActive) return playAfterClick()
   try {
     context ||= new (window.AudioContext || window.webkitAudioContext)()
     if (context.state === 'suspended') context.resume()
