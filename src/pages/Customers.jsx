@@ -72,10 +72,14 @@ export default function Customers() {
       ])
       const matchByCustomer = Object.fromEntries(matches.map((match) => [match.customer_id, { ...match.record, matched_by: match.matched_by }]))
       const churnByCustomer = Object.fromEntries(predictions.map((prediction) => [prediction.customer_id, prediction]))
-      setCustomers(customerList.map((customer) => {
-        const churn = churnByCustomer[customer.id] || NOT_RATED
-        return { ...customer, churn, churnFeatures: churn.features, blacklistMatch: matchByCustomer[customer.id] || null }
-      }))
+      // Blacklisted customers (a blocked account, or an ID number on the blacklist) live on the Blacklist page
+      // and are not shown here. A name-only match stays visible so the admin can review it.
+      setCustomers(customerList
+        .filter((customer) => !customer.is_blacklisted && matchByCustomer[customer.id]?.matched_by !== 'id_number')
+        .map((customer) => {
+          const churn = churnByCustomer[customer.id] || NOT_RATED
+          return { ...customer, churn, churnFeatures: churn.features, blacklistMatch: matchByCustomer[customer.id] || null }
+        }))
     } catch (error) {
       console.error('Unable to load customers:', error.message)
       setCustomers([])
