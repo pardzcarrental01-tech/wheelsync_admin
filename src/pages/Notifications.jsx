@@ -14,6 +14,7 @@ const TABS = [
   ['all', 'All'],
   ['returns', 'Return reminders'],
   ['bookings', 'Bookings'],
+  ['customers', 'Customer requirements'],
   ['operations', 'Staff and inspections'],
 ]
 
