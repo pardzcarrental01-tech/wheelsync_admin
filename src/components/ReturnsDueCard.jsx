@@ -1,7 +1,8 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { AlarmClock, Check, Copy, Phone } from 'lucide-react'
 import { api } from '../lib/api'
 import { subscribe } from '../lib/realtime'
+import { playChime, soundEnabled } from '../lib/sound'
 import { SERVICE_LABELS, TONES, copyText, formatDue, timeLeft } from '../lib/notificationKinds'
 
 const DISMISSED_KEY = 'wheelsync-returns-dismissed'
@@ -35,10 +36,22 @@ export default function ReturnsDueCard({ className = 'mb-8', style }) {
   const [copied, setCopied] = useState('')
   const [dismissed, setDismissed] = useState(readDismissed)
   const [elapsedMinutes, setElapsedMinutes] = useState(0)
+  const seenReminders = useRef(null)
 
   const load = useCallback(async () => {
     try {
-      setRows(await api.get('/bookings/returns-due', { hours: 24 }))
+      const next = await api.get('/bookings/returns-due', { hours: 24 })
+      // Each sent reminder is identified by booking, stage and send time.
+      const sent = new Set(next.flatMap((row) => [
+        row.reminder_2h_sent_at && `${row.booking_id}:2h:${row.reminder_2h_sent_at}`,
+        row.reminder_30m_sent_at && `${row.booking_id}:30m:${row.reminder_30m_sent_at}`,
+      ].filter(Boolean)))
+      // Chime only for reminders that were not there on the previous load (the first load sets the baseline).
+      if (seenReminders.current && [...sent].some((key) => !seenReminders.current.has(key)) && soundEnabled()) {
+        playChime()
+      }
+      seenReminders.current = sent
+      setRows(next)
       setElapsedMinutes(0)
       setError('')
     } catch (loadError) {
