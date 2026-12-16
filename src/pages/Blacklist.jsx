@@ -246,7 +246,6 @@ export default function Blacklist() {
                       <span className="flex flex-wrap items-center gap-2">
                         {row.name}
                         {row.isNew && <span className="badge-new">Newly added</span>}
-                        {row.kind === 'record' && row.customer && <span className="badge badge-rejected">Account blocked</span>}
                       </span>
                       {row.kind === 'record' && row.customer && <span className="block text-xs font-normal" style={{ color: 'var(--text-muted)' }}>{[row.customer.email, row.customer.phone].filter(Boolean).join(' · ')}</span>}
                       {row.detail && <span className="block text-xs font-normal" style={{ color: 'var(--text-muted)' }}>{row.detail}</span>}
