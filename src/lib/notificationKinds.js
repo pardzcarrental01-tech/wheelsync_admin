@@ -13,7 +13,7 @@ export const KINDS = {
   cleaning: { label: 'Cleaning', icon: Sparkles, tone: 'info', group: 'operations' },
   task_assigned: { label: 'Staff task', icon: UserRoundCog, tone: 'info', group: 'operations' },
   task_reassigned: { label: 'Staff task', icon: UserRoundCog, tone: 'info', group: 'operations' },
-  requirements: { label: 'Customer requirements', icon: FileText, tone: 'info', group: 'operations' },
+  requirements: { label: 'Customer requirements', icon: FileText, tone: 'info', group: 'customers' },
   general: { label: 'Update', icon: Bell, tone: 'muted', group: 'operations' },
 }
 
