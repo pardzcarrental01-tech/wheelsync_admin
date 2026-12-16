@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { subscribe } from '../lib/realtime'
-import { Pencil, Plus, Trash2, UserRoundCheck } from 'lucide-react'
+import { Pencil, Plus, UserRoundCheck } from 'lucide-react'
 import { api } from '../lib/api'
 import Layout from '../components/Layout'
 import { PageHeader, FilterBar } from '../components/PageParts'
@@ -92,12 +92,15 @@ export default function Blacklist() {
     setEditing(record || {})
   }
 
-  async function deleteRecord(record) {
-    if (!window.confirm(`Remove ${record.full_name} from the blacklist records?`)) return
+  // Unblock takes the person off the blacklist completely: the record is deleted and, when the same person
+  // has a blocked WheelSync account, that account can sign in and book again.
+  async function unblockRecord(record, customer) {
+    if (!window.confirm(`Unblock ${record.full_name}? They will be removed from the blacklist${customer ? ' and the account can sign in and book again' : ''}.`)) return
     try {
+      if (customer) await api.patch(`/admin/customers/${customer.id}/blacklist`, { is_blacklisted: false })
       await api.delete(`/admin/blacklist-records/${record.id}`)
     } catch (deleteError) {
-      console.error('Unable to remove blacklist record:', deleteError.message)
+      console.error('Unable to unblock:', deleteError.message)
     }
     load()
   }
@@ -259,9 +262,8 @@ export default function Blacklist() {
                         <button onClick={() => removeFromBlacklist(row.customer)} className="btn-ghost inline-flex items-center gap-1.5 px-3 py-1.5 text-xs"><UserRoundCheck size={13} /> Unblock</button>
                       ) : (
                         <>
-                          {row.customer && <button onClick={() => removeFromBlacklist(row.customer)} className="btn-ghost mr-2 inline-flex items-center gap-1.5 px-3 py-1.5 text-xs" title="Let this account sign in again; the record stays on the list"><UserRoundCheck size={13} /> Unblock</button>}
                           <button onClick={() => openForm(row.record)} className="btn-ghost inline-flex items-center gap-1.5 px-3 py-1.5 text-xs"><Pencil size={13} /> Edit</button>
-                          <button onClick={() => deleteRecord(row.record)} className="btn-ghost ml-2 inline-flex items-center gap-1.5 px-3 py-1.5 text-xs" style={{ color: 'var(--danger)' }}><Trash2 size={13} /> Remove</button>
+                          <button onClick={() => unblockRecord(row.record, row.customer)} className="btn-ghost ml-2 inline-flex items-center gap-1.5 px-3 py-1.5 text-xs" style={{ color: 'var(--danger)' }}><UserRoundCheck size={13} /> Unblock</button>
                         </>
                       )}
                     </td>
