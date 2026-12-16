@@ -36,22 +36,11 @@ export default function ReturnsDueCard({ className = 'mb-8', style }) {
   const [copied, setCopied] = useState('')
   const [dismissed, setDismissed] = useState(readDismissed)
   const [elapsedMinutes, setElapsedMinutes] = useState(0)
-  const seenReminders = useRef(null)
+  const lastStage = useRef({})
 
   const load = useCallback(async () => {
     try {
-      const next = await api.get('/bookings/returns-due', { hours: 24 })
-      // Each sent reminder is identified by booking, stage and send time.
-      const sent = new Set(next.flatMap((row) => [
-        row.reminder_2h_sent_at && `${row.booking_id}:2h:${row.reminder_2h_sent_at}`,
-        row.reminder_30m_sent_at && `${row.booking_id}:30m:${row.reminder_30m_sent_at}`,
-      ].filter(Boolean)))
-      // Chime only for reminders that were not there on the previous load (the first load sets the baseline).
-      if (seenReminders.current && [...sent].some((key) => !seenReminders.current.has(key)) && soundEnabled()) {
-        playChime()
-      }
-      seenReminders.current = sent
-      setRows(next)
+      setRows(await api.get('/bookings/returns-due', { hours: 24 }))
       setElapsedMinutes(0)
       setError('')
     } catch (loadError) {
@@ -68,6 +57,19 @@ export default function ReturnsDueCard({ className = 'mb-8', style }) {
       unsubscribe()
     }
   }, [load])
+
+  // Alert the admin when a rental moves into the 2-hour or 30-minute window while the dashboard is open.
+  // This runs on the card's own clock, so it does not depend on the reminder job.
+  useEffect(() => {
+    const stages = {}
+    rows.forEach((row) => {
+      const stage = stageOf(row.minutes_left - elapsedMinutes)
+      stages[row.booking_id] = stage
+      const previous = lastStage.current[row.booking_id]
+      if (previous && previous !== stage && stage !== 'day' && soundEnabled()) playChime()
+    })
+    lastStage.current = stages
+  }, [rows, elapsedMinutes])
 
   function isHidden(row) {
     return Boolean(dismissed[`${row.booking_id}:${stageOf(row.minutes_left)}`])
@@ -95,7 +97,7 @@ export default function ReturnsDueCard({ className = 'mb-8', style }) {
       <div className="flex flex-wrap items-end justify-between gap-3 mb-4">
         <div>
           <h2 id="returns-due-title" className="font-display font-semibold flex items-center gap-2"><AlarmClock size={18} style={{ color: 'var(--warning)' }} /> Returns due</h2>
-          <p className="text-sm mt-1" style={{ color: 'var(--text-muted)' }}>Rented-out vehicles whose return time is within the next 24 hours. Before each return time, the customer and you get two reminders: one 2 hours before and one 30 minutes before. Use the number shown to call the customer. Press OK to hide a rental; it appears again at the 2-hour and 30-minute reminders.</p>
+          <p className="text-sm mt-1" style={{ color: 'var(--text-muted)' }}>Rented-out vehicles whose return time is within the next 24 hours. The dashboard chimes when a rental reaches its 2-hour and 30-minute windows. Use the number shown to call the customer. Press OK to hide a rental; it appears again at the next window.</p>
         </div>
         <span className="text-sm" style={{ color: 'var(--text-muted)' }}>{visible.length} {visible.length === 1 ? 'rental' : 'rentals'}</span>
       </div>
