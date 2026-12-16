@@ -11,7 +11,7 @@ import { matchesSearch } from '../lib/search'
 const PAGE_SIZE = 20 // rows shown per page
 
 const ACCOUNT_BLOCKED = 'Account blocked' // reason shown for customer accounts blocked in WheelSync
-const NEW_FOR_DAYS = 7 // a record the admin added is highlighted as newly added for this many days
+const NEW_FOR_DAYS = 7 // a record the admin added (or a blocked account's record) is marked newly added for this many days
 
 // A record the admin added by hand. Records loaded from Pardz's printed list were saved together in one
 // database transaction, so they share the same created_at to the second; a record added through this page
@@ -130,7 +130,7 @@ export default function Blacklist() {
   const accountRows = unmatchedAccounts.map((customer) => ({
     key: `account-${customer.id}`,
     kind: 'account',
-    isNew: true,
+    isNew: false, // a blocked account with no record has no date, so it cannot count as recent
     name: customer.full_name,
     detail: [customer.email, customer.phone].filter(Boolean).join(' · '),
     idNumbers: [customer.id_number, customer.second_id_number].filter(Boolean),
@@ -142,7 +142,7 @@ export default function Blacklist() {
   const recordRows = records.map((record) => ({
     key: `record-${record.id}`,
     kind: 'record',
-    isNew: accountByRecord.has(record.id) || (addedByAdmin(record, sharedTimes) && isRecent(record.created_at)),
+    isNew: (accountByRecord.has(record.id) || addedByAdmin(record, sharedTimes)) && isRecent(record.created_at),
     name: record.full_name,
     detail: record.notes || '',
     idNumbers: record.id_number ? [record.id_number] : [],
@@ -164,9 +164,8 @@ export default function Blacklist() {
     .filter((row) => !reasonFilter || row.reason === reasonFilter)
     .filter((row) => matchesSearch(
       search, row.name, row.detail, row.customer?.email, row.customer?.phone, ...row.idNumbers, row.reason, row.area, AREAS[row.area], row.source, SOURCES[row.source],
-      row.kind === 'account' ? 'WheelSync account' : '', row.isNew ? 'new newly added' : '',
+      row.kind === 'account' ? 'WheelSync account' : '',
     ))
-  const newCount = rows.filter((row) => row.isNew).length
 
   const pageCount = Math.max(1, Math.ceil(visibleRows.length / PAGE_SIZE))
   const currentPage = Math.min(page, pageCount)
@@ -176,7 +175,7 @@ export default function Blacklist() {
     <Layout>
       <PageHeader
         title="Blacklist"
-        description="Everyone Pardz does not transact with: the renters on Pardz's list and the customer accounts blocked in WheelSync. A customer whose ID number is on the list cannot book; a customer whose name matches is flagged for review. Newly added entries are highlighted at the top."
+        description="Everyone Pardz does not transact with: the renters on Pardz's list and the customer accounts blocked in WheelSync. A customer whose ID number is on the list cannot book; a customer whose name matches is flagged for review."
         actions={(
           <button onClick={() => openForm()} className="btn-primary px-4 py-2 text-sm flex items-center gap-2">
             <Plus size={16} /> Add to list
@@ -225,7 +224,6 @@ export default function Blacklist() {
         <section>
           <h2 className="mb-2 flex flex-wrap items-center gap-2 text-sm font-semibold">
             Blacklist ({visibleRows.length}{visibleRows.length !== rows.length ? ` of ${rows.length}` : ''})
-            {newCount > 0 && <span className="badge-new">{newCount} newly added</span>}
           </h2>
           <div className="card overflow-x-auto">
             <table className="w-full text-sm">
@@ -240,12 +238,11 @@ export default function Blacklist() {
               </tr></thead>
               <tbody>
                 {pagedRows.map((row, index) => (
-                  <tr key={row.key} className={row.isNew ? 'row-new' : undefined} style={{ borderTop: '1px solid var(--border-soft)' }}>
+                  <tr key={row.key} style={{ borderTop: '1px solid var(--border-soft)' }}>
                     <td className="py-3 px-5" style={{ color: 'var(--text-muted)' }}>{(currentPage - 1) * PAGE_SIZE + index + 1}</td>
                     <td className="py-3 px-5 font-medium">
                       <span className="flex flex-wrap items-center gap-2">
                         {row.name}
-                        {row.isNew && <span className="badge-new">Newly added</span>}
                       </span>
                       {row.kind === 'record' && row.customer && <span className="block text-xs font-normal" style={{ color: 'var(--text-muted)' }}>{[row.customer.email, row.customer.phone].filter(Boolean).join(' · ')}</span>}
                       {row.detail && <span className="block text-xs font-normal" style={{ color: 'var(--text-muted)' }}>{row.detail}</span>}
